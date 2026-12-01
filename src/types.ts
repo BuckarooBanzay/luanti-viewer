@@ -293,3 +293,68 @@ export type Viewer = {
      */
     screenshot(options?: ScreenshotOptions): Promise<Blob>
 }
+
+/** camera of a `WorldView`, in the engine's convention */
+export type WorldViewCamera = {
+    /** eye position in node coordinates */
+    position: { x: number, y: number, z: number }
+    /** degrees: 0 looks along +z, 90 along -x */
+    yaw: number
+    /** degrees: positive looks down */
+    pitch: number
+}
+
+/** options of `createWorldView` */
+export type WorldViewOptions = {
+    /** fetches the definition of a single node, null if the node is unknown, called once per node name */
+    getNodeDefinitions(nodename: string): Promise<NodeDefinition | null>
+    /** fetches a texture (.png) or model (.obj / .b3d) by its file name, null if it does not exist */
+    getMedia(filename: string): Promise<Blob | null>
+    /** radius in mapblocks around the camera that is rendered (with fog at the border), defaults to 8, clamped to 1..32 */
+    viewRange?: number | null
+    /** vertical field of view in degrees, defaults to 72 (the engine's default) */
+    fov?: number | null
+    /** initial time of day, see `Viewer.setTimeOfDay`, defaults to 0.5 (noon) */
+    timeOfDay?: number | null
+    /** initial camera, defaults to the origin looking along +z */
+    camera?: WorldViewCamera
+    /** show a widget that displays the current fps, defaults to false */
+    showFPS?: boolean | null
+    /**
+     * called every frame before rendering with the time since the last frame (seconds, at most 0.1),
+     * the place to move the camera and the objects of the scene
+     */
+    onFrame?(dt: number, now: number): void
+}
+
+/**
+ * Handle of a view whose mapblocks and camera are controlled from outside (e.g. by a game client),
+ * returned by `createWorldView`. It has no controls of its own.
+ */
+export type WorldView = {
+    /**
+     * Sets, replaces or (with null) removes a mapblock. It is rendered once it is within the view range,
+     * the meshes of its neighbors are updated. Calls for the same mapblock are applied in order.
+     */
+    setMapblock(pos: MapblockPosition, mapblock: ParsedMapblock | null): void
+    setCamera(camera: WorldViewCamera): void
+    /** vertical field of view in degrees */
+    setFov(degrees: number): void
+    /** radius in mapblocks that is rendered, clamped to 1..32 */
+    setViewRange(range: number): void
+    /** see `Viewer.setTimeOfDay` */
+    setTimeOfDay(tod: number): void
+    /** a fixed sky (and fog) color as css color or number, null for the color of the time of day */
+    setSkyColor(color: string | number | null): void
+    screenshot(options?: ScreenshotOptions): Promise<Blob>
+    /** loaded mapblocks, built meshes and mapblocks waiting for a (new) mesh */
+    stats(): { mapblocks: number, meshed: number, pending: number }
+    /** the three.js objects, e.g. to add entities; positions in the scene have a mirrored x, see `toScenePosition` */
+    readonly scene: import("three").Scene
+    readonly camera: import("three").PerspectiveCamera
+    readonly renderer: import("three").WebGLRenderer
+    /** the canvas, e.g. for input handling and pointer lock */
+    readonly canvas: HTMLCanvasElement
+    /** releases everything, also happens once the element is removed from the document */
+    dispose(): void
+}
