@@ -1,14 +1,15 @@
 import {
-    Box3, Color, Euler, Fog, Frustum, Group, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3, WebGLRenderer
+    Box3, Color, Euler, Fog, Frustum, type Group, Matrix4, PerspectiveCamera, Scene, Vector3, WebGLRenderer
 } from "three"
 import { PLAYER_EYE_HEIGHT, collide, isFree } from "./physics.js"
 import { PointerLockControls } from "three/examples/jsm/controls/PointerLockControls.js"
 import { MapblockLoader, UNLOAD_MARGIN } from "./loader.js"
 import { MAPBLOCK_SIZE, type ParsedMapblock } from "./mapblock.js"
 import { buildExportScene, disposeExportScene, writeGLTF } from "./export.js"
+import { buildMapblockGroup, removeMapblockGroup } from "./meshing.js"
 import { createNeighborhood, MapblockMesher } from "./mesh/mesher.js"
 import { NodeRegistry } from "./mesh/nodes.js"
-import { SKY_COLOR, createGeometry, createMediaLoader, skyColorAt, startRenderLoop, takeScreenshot, timeToDayNightRatio } from "./scene.js"
+import { SKY_COLOR, createMediaLoader, skyColorAt, startRenderLoop, takeScreenshot, timeToDayNightRatio } from "./scene.js"
 import { applyLook, createTouchControls } from "./touch.js"
 import type { ExportOptions, MapblockPosition, ScreenshotOptions, Viewer, ViewerCamera, ViewerOptions } from "./types.js"
 import { World } from "./world.js"
@@ -448,34 +449,8 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         },
         store: (pos, mapblock) => world.set(pos, mapblock),
         unload: pos => world.delete(pos),
-        mesh: pos => {
-            try {
-                world.fillNeighborhood(pos, neighborhood)
-                const origin = { x: pos.x * MAPBLOCK_SIZE, y: pos.y * MAPBLOCK_SIZE, z: pos.z * MAPBLOCK_SIZE }
-                const buffers = mesher.mesh(neighborhood, origin)
-                if (buffers.size === 0) {
-                    return null
-                }
-                const group = new Group()
-                group.position.set(-origin.x, origin.y, origin.z)
-                for (const [tile, buffer] of buffers) {
-                    group.add(new Mesh(createGeometry(buffer), materials.getMaterial(tile)))
-                }
-                scene.add(group)
-                return group
-            } catch (e) {
-                console.error(`[luanti-viewer] failed to mesh mapblock (${pos.x},${pos.y},${pos.z})`, e)
-                return null
-            }
-        },
-        unmesh: group => {
-            if (group) {
-                scene.remove(group)
-                for (const child of group.children) {
-                    (child as Mesh).geometry.dispose()
-                }
-            }
-        },
+        mesh: pos => buildMapblockGroup(scene, world, mesher, neighborhood, materials, pos),
+        unmesh: group => removeMapblockGroup(scene, group),
         priority: streaming
             // visible mapblocks first, then by distance
             ? (pos, distance) => distance + (inFrustum(pos) ? 0 : viewRange + UNLOAD_MARGIN)

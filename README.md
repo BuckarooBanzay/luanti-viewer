@@ -178,6 +178,45 @@ the page scrolls as usual with touches on the view until then:
 
 See [src/types.ts](src/types.ts) for all `ViewerOptions` and the `NodeDefinition` format.
 
+### Controlled view (game clients)
+
+`createWorldView` renders mapblocks that the application pushes, from a camera the application sets, e.g. for a
+game client that receives the map from a server and has its own controls. It has no controls, no loader and no
+bounds: node definitions and media are still fetched with the callbacks, the mapblocks come from `setMapblock`.
+
+```ts
+import { createWorldView } from "@buckaroobanzay/luanti-viewer"
+
+const view = createWorldView(document.getElementById("view")!, {
+    getNodeDefinitions: async name => nodedefs[name] ?? null,
+    getMedia: async filename => media.get(filename) ?? null,
+    // optional: radius in mapblocks around the camera that is rendered (fog at the border), 1..32, defaults to 8
+    viewRange: 8,
+    // optional: vertical field of view in degrees, defaults to 72
+    fov: 72,
+    // optional: called every frame before rendering (seconds since the last frame), e.g. to move the camera
+    onFrame: dt => view.setCamera(player.update(dt))
+})
+
+// set, replace or (null) remove a mapblock, the meshes of its neighbors are updated
+view.setMapblock({ x: 0, y: 0, z: 0 }, parseMapblock(data))
+
+// the camera in the engine's convention: eye position in nodes, yaw/pitch in degrees
+// (yaw 0 looks along +z, 90 along -x, a positive pitch looks down)
+view.setCamera({ position: { x: 0, y: 10.5, z: 0 }, yaw: 90, pitch: 10 })
+
+view.setTimeOfDay(0.25)
+view.setViewRange(12)
+view.setSkyColor("#000")   // null: the color of the time of day
+view.stats()               // { mapblocks, meshed, pending }
+```
+
+Mapblocks are meshed nearest first within a time budget per frame. A changed mapblock waits a moment (100 ms)
+before it is meshed, so the mapblocks of a burst and their neighbors are meshed once each instead of again for
+every neighbor that arrives. The three.js `scene`, `camera`, `renderer` and `canvas` are exposed, e.g. to add
+entities or handle input; scene positions have a mirrored x, `toScenePosition` converts node positions and
+`lookToQuaternion` / `lookDirection` convert yaw and pitch.
+
 ### Single node
 
 `createNodeView` shows one node in the center of the view instead of a map, e.g. as a preview in a node list.
