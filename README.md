@@ -254,6 +254,32 @@ Browsers limit the number of WebGL contexts per page (~16), every view uses one.
 reuse a view with `setNodeDefinition` instead of creating one per node. A view that is scrolled out of sight
 doesn't render, and it's released once its element is removed from the document, like `createView`.
 
+### Textures
+
+The texture compositor the views use is exported too, e.g. to draw item icons, entity textures or HUD images of a
+game client. `TextureCompositor` evaluates luanti texture strings with all their modifiers (`a.png^[colorize:red:128`,
+`[combine`, `[sheet`, `[mask`, ...) into plain rgba pixels with straight alpha; missing files become a placeholder.
+
+```ts
+import { TextureCompositor, decodeImage, parseColorString } from "@buckaroobanzay/luanti-viewer"
+
+// file name -> decoded image, null if it doesn't exist (decoded files are cached by the compositor)
+const compositor = new TextureCompositor(async name => {
+    const blob = media.get(name)
+    return blob ? decodeImage(blob) : null
+})
+
+const { width, height, data } = await compositor.generate("default_wood.png^[transformR90")
+const canvas = document.createElement("canvas")
+canvas.width = width
+canvas.height = height
+canvas.getContext("2d")!.putImageData(new ImageData(data, width, height), 0, 0)
+
+parseColorString("red#80") // [255, 0, 0, 128], null for invalid colors
+```
+
+`decodeImage` decodes any image format the browser supports, `parseTexture` splits a texture string into its parts.
+
 ## Exporting a map
 
 The [export mod](worldmods/export_mod) writes everything the viewer needs into the `mtwebview` directory of the world:

@@ -10,6 +10,7 @@ import { parseB3d } from "./models/b3d.js"
 import type { Model } from "./models/model.js"
 import { parseObj } from "./models/obj.js"
 import { TextureCompositor, type RgbaImage } from "./texture/compositor.js"
+import { decodeImage } from "./texture/decode.js"
 import type { ScreenshotOptions } from "./types.js"
 
 export const SKY_COLOR = 0x8cbafa
@@ -76,25 +77,6 @@ export function createGeometry(buffer: MeshBuffer): BufferGeometry {
     geometry.setIndex(new BufferAttribute(indices, 1))
     geometry.computeBoundingSphere()
     return geometry
-}
-
-/** decodes an image with the browser */
-export async function decodeImage(blob: Blob): Promise<RgbaImage> {
-    const bitmap = await createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" })
-    try {
-        const canvas = document.createElement("canvas")
-        canvas.width = bitmap.width
-        canvas.height = bitmap.height
-        const context = canvas.getContext("2d", { willReadFrequently: true })
-        if (!context) {
-            throw new Error("2d canvas is not available")
-        }
-        context.drawImage(bitmap, 0, 0)
-        const { width, height, data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
-        return { width, height, data }
-    } finally {
-        bitmap.close()
-    }
 }
 
 const DAY_SKY = new Color(SKY_COLOR), NIGHT_SKY = new Color(NIGHT_SKY_COLOR)
