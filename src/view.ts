@@ -1,5 +1,5 @@
 import {
-    Box3, Color, Euler, Fog, Frustum, type Group, Matrix4, PerspectiveCamera, Scene, Vector3, WebGLRenderer
+    Box3, Euler, Fog, Frustum, type Group, Matrix4, PerspectiveCamera, Scene, Vector3, WebGLRenderer
 } from "three"
 import { PLAYER_EYE_HEIGHT, collide, isFree } from "./physics.js"
 import { PointerLockControls } from "three/examples/jsm/controls/PointerLockControls.js"
@@ -9,9 +9,12 @@ import { buildExportScene, disposeExportScene, writeGLTF } from "./export.js"
 import { buildMapblockGroup, removeMapblockGroup } from "./meshing.js"
 import { createNeighborhood, MapblockMesher } from "./mesh/mesher.js"
 import { NodeRegistry } from "./mesh/nodes.js"
-import { SKY_COLOR, createMediaLoader, skyColorAt, startRenderLoop, takeScreenshot, timeToDayNightRatio } from "./scene.js"
+import { SKY_COLOR, createMediaLoader, startRenderLoop, takeScreenshot, timeToDayNightRatio } from "./scene.js"
 import { applyLook, createTouchControls } from "./touch.js"
-import type { ExportOptions, MapblockPosition, ScreenshotOptions, Viewer, ViewerCamera, ViewerOptions } from "./types.js"
+import { createSky } from "./sky.js"
+import type {
+    ExportOptions, MapblockPosition, ScreenshotOptions, SkyParameters, Viewer, ViewerCamera, ViewerOptions
+} from "./types.js"
 import { World } from "./world.js"
 
 /** parallel getMapblock / getMedia requests */
@@ -91,8 +94,6 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
     container.appendChild(renderer.domElement)
 
     const scene = new Scene()
-    const skyColor = new Color(SKY_COLOR)
-    scene.background = skyColor
 
     if (Number.isNaN(options.viewRange)) {
         throw new Error("viewRange has to be a number")
@@ -353,6 +354,9 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
 
     const media = createMediaLoader(options.getMedia)
     const { materials } = media
+    const sky = createSky(scene, media.textures)
+    const setSky = (params: SkyParameters | null) => sky.set(params)
+    setSky(options.sky ?? null)
 
     let timeOfDay = 0.5
     const setTimeOfDay = (tod: number) => {
@@ -360,10 +364,7 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         const ratio = timeToDayNightRatio(tod)
         // the night light (artificial light) is not dimmed, the daylight down to the brightness of the night
         materials.dayNightRatio.value = ratio
-        skyColorAt(ratio, skyColor)
-        if (scene.fog) {
-            scene.fog.color.copy(skyColor)
-        }
+        sky.update(ratio)
     }
     setTimeOfDay(options.timeOfDay ?? 0.5)
 
@@ -377,6 +378,7 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         controls.unlock()
         controls.dispose()
         loader.dispose()
+        sky.dispose()
         materials.dispose()
         renderer.dispose()
         container.remove()
@@ -582,5 +584,5 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
 
     const screenshot = (screenshotOptions?: ScreenshotOptions) => takeScreenshot(renderer, scene, camera, screenshotOptions)
 
-    return { setTimeOfDay, setCollision, setNoclip, updateMapblock, exportGLTF, screenshot }
+    return { setTimeOfDay, setSky, setCollision, setNoclip, updateMapblock, exportGLTF, screenshot }
 }

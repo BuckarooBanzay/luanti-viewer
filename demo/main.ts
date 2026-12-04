@@ -87,6 +87,15 @@ async function main() {
     options.collision = params.has("walk")
     // optional flying through the terrain: ?noclip
     options.noclip = params.has("noclip")
+    // optional skybox from the media: ?sky=ringworld_day uses ringworld_day_1_top.png ... ringworld_day_6_side6.png
+    const skyPrefix = params.get("sky")
+    if (skyPrefix) {
+        options.sky = {
+            type: "skybox",
+            base_color: params.get("fog") ?? "#bccad8",
+            textures: ["1_top", "2_bottom", "3_side3", "4_side4", "5_side5", "6_side6"].map(s => `${skyPrefix}_${s}.png`)
+        }
+    }
     const viewer = createView(element, options)
     slider.addEventListener("input", () => viewer.setTimeOfDay(slider.valueAsNumber))
 

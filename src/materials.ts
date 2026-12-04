@@ -40,7 +40,8 @@ export function splitFrames(image: RgbaImage, spec: TileSpec): { frames: RgbaIma
     return { frames: [image], frameLength: 0 }
 }
 
-function createTexture(image: RgbaImage): Texture {
+/** a three.js texture of an image (nearest filtering, repeated, sRGB) */
+export function createTexture(image: RgbaImage): Texture {
     // three.js expects the first row at the bottom
     const rowLength = image.width * 4
     const data = new Uint8Array(image.data.length)

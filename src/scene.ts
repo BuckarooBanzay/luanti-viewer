@@ -91,6 +91,8 @@ export function skyColorAt(ratio: number, target: Color): Color {
 
 /** textures, materials and models of a view, everything is fetched with `getMedia` once */
 export type MediaLoader = {
+    /** evaluates texture strings, shared by the materials and the sky */
+    textures: TextureCompositor
     materials: MaterialManager
     /** parses an .obj or .b3d model, null if it is missing or broken (a warning is logged) */
     loadModel(name: string): Promise<Model | null>
@@ -144,7 +146,7 @@ export function createMediaLoader(getMedia: (filename: string) => Promise<Blob |
         }))
     }
 
-    return { materials, loadModel, prepareModels }
+    return { textures, materials, loadModel, prepareModels }
 }
 
 /**

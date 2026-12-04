@@ -65,6 +65,8 @@ createView(document.getElementById("view")!, {
     showFPS: true,
     // optional: initial time of day, 0 = midnight, 0.5 = noon (default)
     timeOfDay: 0.5,
+    // optional: sky in the format of `player:set_sky`, see "Sky" below, defaults to the regular sky
+    sky: { type: "skybox", base_color: "#bccad8", textures: ["sky_top.png", /* ... */] },
     events: {
         // reported after every frame in which the camera moved or turned,
         // can be passed back as `camera` to restore the view
@@ -80,7 +82,34 @@ const viewer = createView(element, options)
 viewer.setTimeOfDay(0) // midnight
 viewer.setCollision(true) // walking mode, same as the `collision` option
 viewer.setNoclip(true) // the flying camera passes through the terrain, same as the `noclip` option
+viewer.setSky({ type: "plain", base_color: "#000" }) // see "Sky" below, null for the regular sky
 ```
+
+### Sky
+
+The `sky` option (`createView` and `createWorldView`) and `setSky` take the same table as `player:set_sky`
+in the engine, so the sky of a mod can be passed as it is:
+
+```ts
+viewer.setSky({
+    // "regular" (default): the sky color follows the time of day
+    // "skybox": six textures, base_color is the fog color
+    // "plain": base_color as sky and fog color
+    type: "skybox",
+    // css color or number, defaults to "#ffffff"
+    base_color: "#bccad8",
+    // texture strings (modifiers allowed), fetched with `getMedia`, in the order of the engine:
+    // Y+ (top), Y- (bottom), X+ (east), X- (west), Z- (south), Z+ (north)
+    textures: [
+        "ringworld_day_1_top.png", "ringworld_day_2_bottom.png", "ringworld_day_3_side3.png",
+        "ringworld_day_4_side4.png", "ringworld_day_5_side5.png", "ringworld_day_6_side6.png"
+    ]
+})
+```
+
+The faces are oriented as in the engine (the top and bottom textures are aligned with the east face) and
+are not dimmed at night. A skybox without exactly six textures is a plain `base_color` sky, like in the
+engine. The previous sky stays visible until the new textures are loaded.
 
 Mapblocks that change while the view is open can be pushed with `updateMapblock`, for example from a WebSocket. The mapblock and its neighbors are rendered again, `null` removes it. Updates for mapblocks that are not loaded are ignored, `getMapblock` should return the current version when they come into range:
 
@@ -207,7 +236,8 @@ view.setCamera({ position: { x: 0, y: 10.5, z: 0 }, yaw: 90, pitch: 10 })
 
 view.setTimeOfDay(0.25)
 view.setViewRange(12)
-view.setSkyColor("#000")   // null: the color of the time of day
+view.setSky({ type: "skybox", base_color: "#212b3c", textures })   // see "Sky"
+view.setSkyColor("#000")   // short for setSky({ type: "plain", base_color: "#000" }), null: regular sky
 view.stats()               // { mapblocks, meshed, pending }
 ```
 

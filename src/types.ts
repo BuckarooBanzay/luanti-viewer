@@ -158,6 +158,29 @@ export type MapblockPosition = {
     z: number
 }
 
+/**
+ * Sky of a view like the engine's `player:set_sky`, the fields follow the lua table, e.g.
+ * `{ type: "skybox", base_color: "#bccad8", textures: ["sky_top.png", ...] }`
+ */
+export type SkyParameters = {
+    /**
+     * "regular": the sky color follows the time of day, `base_color` is ignored (default)
+     * "skybox": six textures around the camera (not dimmed at night), `base_color` is the fog color;
+     *           a plain sky without exactly six textures
+     * "plain": `base_color` as sky and fog color
+     */
+    type?: "regular" | "skybox" | "plain"
+    /** css color or number, defaults to "#ffffff" as in the engine */
+    base_color?: string | number
+    /**
+     * six texture strings (modifiers allowed) in the order of the engine:
+     * Y+ (top), Y- (bottom), X+ (east), X- (west), Z- (south), Z+ (north);
+     * the top and bottom textures are oriented in-line with the east face (the bottom edge of the top
+     * texture and the top edge of the bottom texture touch the east face)
+     */
+    textures?: string[]
+}
+
 export type ViewerCamera = {
     position: { x: number, y: number, z: number }
     target: { x: number, y: number, z: number }
@@ -187,6 +210,8 @@ export type ViewerOptions = {
     showFPS?: boolean|null
     /** initial time of day, see `Viewer.setTimeOfDay`, defaults to 0.5 (noon) */
     timeOfDay?: number|null
+    /** initial sky, see `Viewer.setSky`, defaults to the regular sky */
+    sky?: SkyParameters|null
     /**
      * start in the walking mode: gravity and collision with the terrain instead of the free flying camera,
      * opt-in, defaults to false
@@ -263,6 +288,12 @@ export type Viewer = {
      */
     setTimeOfDay(tod: number): void
     /**
+     * sets the sky like `player:set_sky` in the engine (types "regular", "skybox" and "plain"),
+     * null for the regular sky; the textures of a skybox are fetched with `getMedia`, the previous sky
+     * stays until they are loaded
+     */
+    setSky(sky: SkyParameters | null): void
+    /**
      * switches between the walking mode (gravity and collision with the terrain, Space jumps)
      * and the free flying camera, the user can also toggle it with the C key or the touch controls
      */
@@ -316,6 +347,8 @@ export type WorldViewOptions = {
     fov?: number | null
     /** initial time of day, see `Viewer.setTimeOfDay`, defaults to 0.5 (noon) */
     timeOfDay?: number | null
+    /** initial sky, see `Viewer.setSky`, defaults to the regular sky */
+    sky?: SkyParameters | null
     /** initial camera, defaults to the origin looking along +z */
     camera?: WorldViewCamera
     /** show a widget that displays the current fps, defaults to false */
@@ -344,7 +377,12 @@ export type WorldView = {
     setViewRange(range: number): void
     /** see `Viewer.setTimeOfDay` */
     setTimeOfDay(tod: number): void
-    /** a fixed sky (and fog) color as css color or number, null for the color of the time of day */
+    /** see `Viewer.setSky` */
+    setSky(sky: SkyParameters | null): void
+    /**
+     * a fixed sky (and fog) color as css color or number, null for the color of the time of day,
+     * short for `setSky({ type: "plain", base_color: color })` and `setSky(null)`
+     */
     setSkyColor(color: string | number | null): void
     screenshot(options?: ScreenshotOptions): Promise<Blob>
     /** loaded mapblocks, built meshes and mapblocks waiting for a (new) mesh */

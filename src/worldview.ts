@@ -1,12 +1,13 @@
-import { Color, Fog, type Group, PerspectiveCamera, Scene, WebGLRenderer } from "three"
+import { Fog, type Group, PerspectiveCamera, Scene, WebGLRenderer } from "three"
 import { lookToQuaternion, toScenePosition } from "./camera.js"
 import { MAPBLOCK_SIZE, type ParsedMapblock } from "./mapblock.js"
 import { buildMapblockGroup, removeMapblockGroup } from "./meshing.js"
 import { createNeighborhood, MapblockMesher } from "./mesh/mesher.js"
 import { NodeRegistry } from "./mesh/nodes.js"
 import { MeshScheduler } from "./scheduler.js"
-import { SKY_COLOR, createMediaLoader, skyColorAt, startRenderLoop, takeScreenshot, timeToDayNightRatio } from "./scene.js"
-import type { MapblockPosition, ScreenshotOptions, WorldView, WorldViewCamera, WorldViewOptions } from "./types.js"
+import { SKY_COLOR, createMediaLoader, startRenderLoop, takeScreenshot, timeToDayNightRatio } from "./scene.js"
+import { createSky } from "./sky.js"
+import type { MapblockPosition, ScreenshotOptions, SkyParameters, WorldView, WorldViewCamera, WorldViewOptions } from "./types.js"
 import { World } from "./world.js"
 
 /** time per frame spent on generating meshes (milliseconds) */
@@ -44,8 +45,6 @@ export function createWorldView(element: HTMLElement, options: WorldViewOptions)
     container.appendChild(renderer.domElement)
 
     const scene = new Scene()
-    const skyColor = new Color(SKY_COLOR)
-    scene.background = skyColor
     scene.fog = new Fog(SKY_COLOR, 1, 2)
     const camera = new PerspectiveCamera(options.fov ?? 72, 1, 0.1, 100)
 
@@ -86,26 +85,17 @@ export function createWorldView(element: HTMLElement, options: WorldViewOptions)
     const media = createMediaLoader(options.getMedia)
     const { materials } = media
 
-    let timeOfDay = 0.5
-    let fixedSky: Color | null = null
-    const updateSky = () => {
-        if (fixedSky) {
-            skyColor.copy(fixedSky)
-        } else {
-            skyColorAt(timeToDayNightRatio(timeOfDay), skyColor)
-        }
-        scene.fog!.color.copy(skyColor)
-    }
+    const sky = createSky(scene, media.textures)
+    const setSky = (params: SkyParameters | null) => sky.set(params)
+    setSky(options.sky ?? null)
+    const setSkyColor = (color: string | number | null) =>
+        setSky(color === null ? null : { type: "plain", base_color: color })
     const setTimeOfDay = (tod: number) => {
-        timeOfDay = tod
-        materials.dayNightRatio.value = timeToDayNightRatio(tod)
-        updateSky()
+        const ratio = timeToDayNightRatio(tod)
+        materials.dayNightRatio.value = ratio
+        sky.update(ratio)
     }
     setTimeOfDay(options.timeOfDay ?? 0.5)
-    const setSkyColor = (color: string | number | null) => {
-        fixedSky = color === null ? null : new Color(color)
-        updateSky()
-    }
 
     const nodes = new NodeRegistry(async name => {
         try {
@@ -169,6 +159,7 @@ export function createWorldView(element: HTMLElement, options: WorldViewOptions)
         renderer.setAnimationLoop(null)
         resizeObserver.disconnect()
         scheduler.dispose()
+        sky.dispose()
         materials.dispose()
         renderer.dispose()
         container.remove()
@@ -209,6 +200,7 @@ export function createWorldView(element: HTMLElement, options: WorldViewOptions)
         setFov,
         setViewRange,
         setTimeOfDay,
+        setSky,
         setSkyColor,
         screenshot: (screenshotOptions?: ScreenshotOptions) => takeScreenshot(renderer, scene, camera, screenshotOptions),
         stats: () => ({ mapblocks: world.size, ...scheduler.stats() }),
