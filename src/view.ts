@@ -10,6 +10,7 @@ import { buildMapblockGroup, removeMapblockGroup } from "./meshing.js"
 import { createNeighborhood, MapblockMesher } from "./mesh/mesher.js"
 import { NodeRegistry } from "./mesh/nodes.js"
 import { SKY_COLOR, createMediaLoader, startRenderLoop, takeScreenshot, timeToDayNightRatio } from "./scene.js"
+import { createFullscreen, createFullscreenButton } from "./fullscreen.js"
 import { applyLook, createTouchControls } from "./touch.js"
 import { createSky } from "./sky.js"
 import type {
@@ -69,6 +70,7 @@ const MAX_EXPORT_VOLUME = 32768
  * W/A/S/D moves, Space/Shift moves up/down, E moves faster and Esc or T releases the mouse.
  * C toggles the walking mode (see `ViewerOptions.collision`): gravity and collision with the terrain, Space jumps.
  * H toggles noclip (see `ViewerOptions.noclip`): the flying camera passes through the terrain instead of being stopped by it.
+ * F toggles fullscreen, also possible with the button in the top right corner (see `ViewerOptions.fullscreenButton`).
  * On touch devices a tap into the view shows on-screen controls instead (see `ViewerOptions.touchControls`).
  * All resources are released once the element is removed from the document.
  */
@@ -157,7 +159,7 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
     hint.style.cssText = "position:absolute;left:50%;top:8px;transform:translateX(-50%);padding:4px 8px;"
         + "border-radius:4px;font:12px/1.4 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.55);"
         + "pointer-events:none;white-space:nowrap"
-    const keyboardHint = "Click to look around \u00b7 WASD to move \u00b7 Space/Shift up/down \u00b7 E fast \u00b7 C walk/fly \u00b7 H noclip \u00b7 Esc/T to release"
+    const keyboardHint = "Click to look around \u00b7 WASD to move \u00b7 Space/Shift up/down \u00b7 E fast \u00b7 C walk/fly \u00b7 H noclip \u00b7 F fullscreen \u00b7 Esc/T to release"
 
     // touch devices: on-screen controls instead of the pointer lock, the camera is turned by drags
     const lookEuler = new Euler(0, 0, 0, "YXZ")
@@ -177,6 +179,19 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         : keyboardHint
     container.appendChild(hint)
 
+    // the container goes fullscreen with all overlays, the resize observer adapts the renderer
+    const fullscreenButton = options.fullscreenButton ?? true
+    const fullscreen = createFullscreen(container, active => button?.update(active))
+    const button = fullscreen.supported && fullscreenButton
+        ? createFullscreenButton(container, () =>
+            setFullscreen().catch(err => console.warn("[luanti-viewer] fullscreen failed", err)))
+        : null
+    if (button && fpsWidget) {
+        // next to the button
+        fpsWidget.style.right = "52px"
+    }
+    const setFullscreen = (enabled?: boolean) => fullscreen.set(enabled)
+
     // keys are only handled while the mouse is captured, the embedding page keeps its keyboard otherwise
     const pressed = new Set<string>()
     const onKey = (e: KeyboardEvent) => {
@@ -193,6 +208,10 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         } else if (e.type === "keydown" && e.code === "KeyH") {
             if (!e.repeat) {
                 setNoclip(!noclip)
+            }
+        } else if (e.type === "keydown" && e.code === "KeyF") {
+            if (!e.repeat && fullscreen.supported) {
+                setFullscreen().catch(err => console.warn("[luanti-viewer] fullscreen failed", err))
             }
         } else if (e.type === "keydown") {
             pressed.add(e.code)
@@ -396,6 +415,7 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         window.removeEventListener("blur", releaseKeys)
         controls.unlock()
         controls.dispose()
+        fullscreen.dispose()
         loader.dispose()
         sky.dispose()
         materials.dispose()
@@ -604,6 +624,7 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
     const screenshot = (screenshotOptions?: ScreenshotOptions) => takeScreenshot(renderer, scene, camera, screenshotOptions)
 
     return {
-        setTimeOfDay, setSky, setCollision, setNoclip, setMoveSpeed, setWalkSpeed, updateMapblock, exportGLTF, screenshot
+        setTimeOfDay, setSky, setCollision, setNoclip, setMoveSpeed, setWalkSpeed, updateMapblock, exportGLTF, screenshot,
+        setFullscreen, isFullscreen: fullscreen.isActive
     }
 }

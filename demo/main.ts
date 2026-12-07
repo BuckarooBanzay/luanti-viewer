@@ -145,6 +145,10 @@ async function main() {
             alert(`screenshot failed: ${e instanceof Error ? e.message : e}`)
         }
     })
+
+    document.getElementById("fullscreen-button")!.addEventListener("click", () => {
+        viewer.setFullscreen(true).catch(e => console.error("fullscreen failed", e))
+    })
 }
 
 /**

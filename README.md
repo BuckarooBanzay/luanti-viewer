@@ -182,6 +182,20 @@ link.click()
 
 `createNodeView` has the same `screenshot` method, with `background: null` the PNG is transparent.
 
+### Fullscreen
+
+The view has a fullscreen button in the top right corner (hide it with `fullscreenButton: false`), the F key
+toggles fullscreen while the mouse is captured and Esc leaves it. The page can also switch from its own controls,
+entering fullscreen has to happen in a user gesture (e.g. a click handler):
+
+```ts
+button.addEventListener("click", () => viewer.setFullscreen()) // toggles, true/false sets it
+viewer.isFullscreen()
+```
+
+The button is left out where the browser does not support fullscreen (iPhones, iframes without `allowfullscreen`).
+`createWorldView` has the same methods but no button or key of its own.
+
 The viewer cleans up after itself (renderer, event listeners, GPU resources) once the element is removed from the document.
 
 ### Controls
@@ -195,6 +209,7 @@ Click into the view to capture the mouse and look around.
 | E           | move faster        |
 | C           | toggle walking mode (gravity and collision, Space jumps) |
 | H           | toggle noclip (the flying camera passes through the terrain) |
+| F           | toggle fullscreen  |
 | Esc / T     | release the mouse  |
 
 On touch devices a tap into the view shows on-screen controls instead (disable them with `touchControls: false`),

@@ -232,6 +232,11 @@ export type ViewerOptions = {
      * as usual until then and after the controls are closed. Defaults to true.
      */
     touchControls?: boolean|null
+    /**
+     * show a button in the top right corner that toggles fullscreen (also the F key while the mouse is captured),
+     * defaults to true; the button is left out where the browser does not support fullscreen (e.g. iPhones)
+     */
+    fullscreenButton?: boolean|null
 
     /** callbacks for changes in the viewer */
     events?: {
@@ -331,6 +336,14 @@ export type Viewer = {
      * view changes the horizontal field of view.
      */
     screenshot(options?: ScreenshotOptions): Promise<Blob>
+    /**
+     * Shows the view fullscreen (true), leaves fullscreen (false) or toggles it (no argument), together with
+     * its overlays. Entering fullscreen has to happen in a user gesture (e.g. a click handler), the promise
+     * is rejected otherwise and where the browser does not support fullscreen. The user leaves it with Esc.
+     */
+    setFullscreen(enabled?: boolean): Promise<void>
+    /** whether the view is currently fullscreen */
+    isFullscreen(): boolean
 }
 
 /** camera of a `WorldView`, in the engine's convention */
@@ -393,6 +406,10 @@ export type WorldView = {
      */
     setSkyColor(color: string | number | null): void
     screenshot(options?: ScreenshotOptions): Promise<Blob>
+    /** see `Viewer.setFullscreen`, the view has no fullscreen button or key of its own */
+    setFullscreen(enabled?: boolean): Promise<void>
+    /** whether the view is currently fullscreen */
+    isFullscreen(): boolean
     /** loaded mapblocks, built meshes and mapblocks waiting for a (new) mesh */
     stats(): { mapblocks: number, meshed: number, pending: number }
     /** the three.js objects, e.g. to add entities; positions in the scene have a mirrored x, see `toScenePosition` */

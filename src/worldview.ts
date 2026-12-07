@@ -6,6 +6,7 @@ import { createNeighborhood, MapblockMesher } from "./mesh/mesher.js"
 import { NodeRegistry } from "./mesh/nodes.js"
 import { MeshScheduler } from "./scheduler.js"
 import { SKY_COLOR, createMediaLoader, startRenderLoop, takeScreenshot, timeToDayNightRatio } from "./scene.js"
+import { createFullscreen } from "./fullscreen.js"
 import { createSky } from "./sky.js"
 import type { MapblockPosition, ScreenshotOptions, SkyParameters, WorldView, WorldViewCamera, WorldViewOptions } from "./types.js"
 import { World } from "./world.js"
@@ -81,6 +82,8 @@ export function createWorldView(element: HTMLElement, options: WorldViewOptions)
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(container)
     resize()
+
+    const fullscreen = createFullscreen(container)
 
     const media = createMediaLoader(options.getMedia)
     const { materials } = media
@@ -158,6 +161,7 @@ export function createWorldView(element: HTMLElement, options: WorldViewOptions)
         disposed = true
         renderer.setAnimationLoop(null)
         resizeObserver.disconnect()
+        fullscreen.dispose()
         scheduler.dispose()
         sky.dispose()
         materials.dispose()
@@ -203,6 +207,8 @@ export function createWorldView(element: HTMLElement, options: WorldViewOptions)
         setSky,
         setSkyColor,
         screenshot: (screenshotOptions?: ScreenshotOptions) => takeScreenshot(renderer, scene, camera, screenshotOptions),
+        setFullscreen: (enabled?: boolean) => fullscreen.set(enabled),
+        isFullscreen: fullscreen.isActive,
         stats: () => ({ mapblocks: world.size, ...scheduler.stats() }),
         scene,
         camera,
