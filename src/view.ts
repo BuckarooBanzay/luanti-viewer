@@ -27,10 +27,10 @@ const MESH_BUDGET = 12
 const REPRIORITIZE_DOT = 0.966
 /** time between two updates of the fps widget (milliseconds) */
 const FPS_INTERVAL = 500
-/** camera movement speed in nodes per second, multiplied by FAST_FACTOR while the fast key is held */
+/** default flying speed in nodes per second, multiplied by FAST_FACTOR while the fast key is held */
 const MOVE_SPEED = 50
 const FAST_FACTOR = 2
-/** walking mode: speed (nodes per second, multiplied by FAST_FACTOR with the fast key), gravity and jump */
+/** walking mode: default speed (nodes per second, multiplied by FAST_FACTOR with the fast key), gravity and jump */
 const WALK_SPEED = 4.5
 const GRAVITY = 20
 const JUMP_SPEED = 7
@@ -39,6 +39,17 @@ const MAX_FALL_SPEED = 50
 const MAX_UNSTUCK = 32
 /** half edge length (nodes) of the box around the flying camera, keeps the near plane out of the nodes */
 const CAMERA_HALF_SIZE = 0.25
+/** a movement speed option: null / undefined for the default, otherwise a positive finite number */
+export function checkSpeed(name: string, speed: number|null|undefined, defaultSpeed: number): number {
+    if (speed == null) {
+        return defaultSpeed
+    }
+    if (typeof speed !== "number" || !Number.isFinite(speed) || speed <= 0) {
+        throw new Error(`${name} has to be a positive number`)
+    }
+    return speed
+}
+
 /** bounds of the view range (mapblocks), a set `viewRange` is clamped to them */
 const MIN_VIEW_RANGE = 4
 const MAX_VIEW_RANGE = 20
@@ -219,12 +230,20 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         Math.max(-1, Math.min(1, (pressed.has(positive) ? 1 : 0) - (pressed.has(negative) ? 1 : 0) + analog))
     const forwardAxis = () => axis("KeyW", "KeyS", touch?.input.forward)
     const rightAxis = () => axis("KeyD", "KeyA", touch?.input.right)
+    let moveSpeed = checkSpeed("moveSpeed", options.moveSpeed, MOVE_SPEED)
+    let walkSpeed = checkSpeed("walkSpeed", options.walkSpeed, WALK_SPEED)
+    const setMoveSpeed = (speed: number) => {
+        moveSpeed = checkSpeed("moveSpeed", speed, MOVE_SPEED)
+    }
+    const setWalkSpeed = (speed: number) => {
+        walkSpeed = checkSpeed("walkSpeed", speed, WALK_SPEED)
+    }
     const fastFactor = () => pressed.has("KeyE") || touch?.input.fast ? FAST_FACTOR : 1
     // flying without noclip: a small box around the camera is stopped by the loaded walkable nodes
     let noclip = false
     const obstacles = { isSolid: (x: number, y: number, z: number) => world.isObstacle(x, y, z) }
     const flyMove = (dt: number) => {
-        const distance = MOVE_SPEED * fastFactor() * dt
+        const distance = moveSpeed * fastFactor() * dt
         const f = forwardAxis(), r = rightAxis()
         const u = axis("Space", pressed.has("ShiftRight") ? "ShiftRight" : "ShiftLeft", touch?.input.up)
         if (f === 0 && r === 0 && u === 0) {
@@ -277,7 +296,7 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         if ((f !== 0 || r !== 0) && look.lengthSq() > 1e-8) {
             look.normalize()
             // diagonal movement is not faster than straight movement
-            const speed = WALK_SPEED * fastFactor() / Math.max(Math.hypot(f, r), 1)
+            const speed = walkSpeed * fastFactor() / Math.max(Math.hypot(f, r), 1)
             // three.js: right = (-look.z, look.x), x is mirrored for the world
             const tx = (look.x * f - look.z * r) * speed * dt, tz = (look.z * f + look.x * r) * speed * dt
             dx = -tx
@@ -584,5 +603,7 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
 
     const screenshot = (screenshotOptions?: ScreenshotOptions) => takeScreenshot(renderer, scene, camera, screenshotOptions)
 
-    return { setTimeOfDay, setSky, setCollision, setNoclip, updateMapblock, exportGLTF, screenshot }
+    return {
+        setTimeOfDay, setSky, setCollision, setNoclip, setMoveSpeed, setWalkSpeed, updateMapblock, exportGLTF, screenshot
+    }
 }

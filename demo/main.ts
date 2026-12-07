@@ -87,6 +87,15 @@ async function main() {
     options.collision = params.has("walk")
     // optional flying through the terrain: ?noclip
     options.noclip = params.has("noclip")
+    // optional movement speed in nodes per second: ?speed=100 (flying), ?walkspeed=8
+    const speed = Number(params.get("speed"))
+    if (speed > 0) {
+        options.moveSpeed = speed
+    }
+    const walkSpeed = Number(params.get("walkspeed"))
+    if (walkSpeed > 0) {
+        options.walkSpeed = walkSpeed
+    }
     // optional skybox from the media: ?sky=ringworld_day uses ringworld_day_1_top.png ... ringworld_day_6_side6.png
     const skyPrefix = params.get("sky")
     if (skyPrefix) {

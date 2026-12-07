@@ -222,6 +222,10 @@ export type ViewerOptions = {
      * walkable nodes (as full nodes) and only passes through mapblocks that are not loaded
      */
     noclip?: boolean|null
+    /** speed of the free flying camera in nodes per second (doubled with the fast key), defaults to 50 */
+    moveSpeed?: number|null
+    /** speed in the walking mode in nodes per second (doubled with the fast key), defaults to 4.5 */
+    walkSpeed?: number|null
     /**
      * On-screen controls for touch devices, shown after a tap into the view: a joystick on the left half,
      * drag to look around and buttons for up/down, fast, noclip and the walking mode. Touches scroll the page
@@ -303,6 +307,10 @@ export type Viewer = {
      * the user can also toggle it with the H key or the touch controls
      */
     setNoclip(enabled: boolean): void
+    /** sets the speed of the free flying camera in nodes per second, same as the `moveSpeed` option */
+    setMoveSpeed(speed: number): void
+    /** sets the speed in the walking mode in nodes per second, same as the `walkSpeed` option */
+    setWalkSpeed(speed: number): void
     /**
      * Replaces a mapblock with a newer version, e.g. pushed by a server: the mapblock and its neighbors are
      * rendered again, null removes it. Updates of mapblocks that are not loaded (out of the view range or

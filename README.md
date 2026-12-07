@@ -63,6 +63,9 @@ createView(document.getElementById("view")!, {
 
     // optional
     showFPS: true,
+    // optional: movement speed in nodes per second (doubled with the fast key), flying and walking
+    moveSpeed: 50,
+    walkSpeed: 4.5,
     // optional: initial time of day, 0 = midnight, 0.5 = noon (default)
     timeOfDay: 0.5,
     // optional: sky in the format of `player:set_sky`, see "Sky" below, defaults to the regular sky
@@ -82,6 +85,8 @@ const viewer = createView(element, options)
 viewer.setTimeOfDay(0) // midnight
 viewer.setCollision(true) // walking mode, same as the `collision` option
 viewer.setNoclip(true) // the flying camera passes through the terrain, same as the `noclip` option
+viewer.setMoveSpeed(100) // flying speed in nodes per second (default 50), same as the `moveSpeed` option
+viewer.setWalkSpeed(8) // walking speed in nodes per second (default 4.5), same as the `walkSpeed` option
 viewer.setSky({ type: "plain", base_color: "#000" }) // see "Sky" below, null for the regular sky
 ```
 
@@ -266,6 +271,9 @@ const nodeViewer = createNodeView(document.getElementById("preview")!, {
     // optional: rotation, palette index, level... depending on the paramtype2,
     // defaults to 0 (wallmounted nodes: 1, standing on the floor)
     param2: 0,
+    // optional: movement speed in nodes per second (doubled with the fast key), flying and walking
+    moveSpeed: 50,
+    walkSpeed: 4.5,
     // optional: initial time of day, 0 = midnight, 0.5 = noon (default)
     timeOfDay: 0.5,
     // optional: css color or number, null for a transparent background, defaults to the sky color

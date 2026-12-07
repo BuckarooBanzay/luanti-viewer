@@ -3,6 +3,7 @@ import { splitFrames } from "./materials.js"
 import { MeshBuffer } from "./mesh/mesher.js"
 import { createImage } from "./texture/compositor.js"
 import { createGeometry, timeToDayNightRatio } from "./scene.js"
+import { checkSpeed } from "./view.js"
 
 describe("createGeometry", () => {
     it("converts the left-handed output of the mesher for three.js", () => {
@@ -76,5 +77,22 @@ describe("splitFrames", () => {
         expect(frames).toHaveLength(4)
         expect(frames[2]!.data[0]).toBe(200)
         expect(frameLength).toBe(0.25)
+    })
+})
+
+describe("checkSpeed", () => {
+    it("returns the default without a speed", () => {
+        expect(checkSpeed("moveSpeed", undefined, 50)).toBe(50)
+        expect(checkSpeed("moveSpeed", null, 50)).toBe(50)
+    })
+
+    it("accepts positive numbers", () => {
+        expect(checkSpeed("moveSpeed", 12.5, 50)).toBe(12.5)
+    })
+
+    it("rejects zero, negative and non-finite speeds", () => {
+        for (const speed of [0, -1, NaN, Infinity]) {
+            expect(() => checkSpeed("walkSpeed", speed, 4.5)).toThrow("walkSpeed has to be a positive number")
+        }
     })
 })
