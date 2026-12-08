@@ -95,6 +95,8 @@ Each step is committed on its own with passing tests.
 - In `walkMove` (`src/view.ts`), or as an option of `collide`: when the player is on the ground and the horizontal
   movement is blocked, try moving up by the step height, then horizontally, then down by the step height; keep that
   result if it got further horizontally than the blocked move.
+- Implemented as `walk(world, x, y, z, dx, dy, dz, onGround)` in `src/physics.ts`, called by `walkMove`; the camera
+  jumps up instantly (no smoothing like the engine's camera offset).
 - Tests: walks up a slab and a stair step without jumping, still blocked by a full node, does not step up while
   falling.
 

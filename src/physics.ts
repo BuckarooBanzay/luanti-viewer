@@ -6,6 +6,9 @@ export const PLAYER_HEIGHT = 1.77
 /** height of the eyes above the feet */
 export const PLAYER_EYE_HEIGHT = 1.625
 
+/** the player walks up nodes up to this height without jumping (engine default stepheight) */
+export const PLAYER_STEP_HEIGHT = 0.6
+
 /** tolerance against floating point errors, boxes touching a node face do not overlap it */
 const EPSILON = 1e-6
 
@@ -131,5 +134,33 @@ export function collide(
         x: min[0]! + halfWidth, y: min[1]!, z: min[2]! + halfWidth,
         hitX: hit[0]!, hitY: hit[1]!, hitZ: hit[2]!,
         onGround: dy < 0 && hit[1]!
+    }
+}
+
+/**
+ * `collide` with step-up: a player on the ground that is blocked horizontally tries to move up by the step height,
+ * then horizontally, then down again. The result is used if it got further horizontally than the blocked movement,
+ * so slabs and stairs are walked up without jumping.
+ */
+export function walk(
+    world: CollisionQuery, x: number, y: number, z: number, dx: number, dy: number, dz: number, onGround: boolean,
+    stepHeight = PLAYER_STEP_HEIGHT, halfWidth = PLAYER_HALF_WIDTH, height = PLAYER_HEIGHT
+): CollisionResult {
+    const direct = collide(world, x, y, z, dx, dy, dz, halfWidth, height)
+    if (!onGround || dy > 0 || stepHeight <= 0 || (!direct.hitX && !direct.hitZ)) {
+        return direct
+    }
+    const up = collide(world, x, y, z, 0, stepHeight, 0, halfWidth, height)
+    const side = collide(world, up.x, up.y, up.z, dx, 0, dz, halfWidth, height)
+    const down = collide(world, side.x, side.y, side.z, 0, y - up.y + dy, 0, halfWidth, height)
+    const directDistance = (direct.x - x) ** 2 + (direct.z - z) ** 2
+    const stepDistance = (side.x - x) ** 2 + (side.z - z) ** 2
+    if (stepDistance <= directDistance + EPSILON) {
+        return direct
+    }
+    return {
+        x: down.x, y: down.y, z: down.z,
+        hitX: side.hitX, hitY: down.hitY, hitZ: side.hitZ,
+        onGround: down.onGround
     }
 }

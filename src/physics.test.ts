@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { UNIT_BOX } from "./mesh/nodebox.js"
-import { PLAYER_HEIGHT, collide, isFree, type CollisionQuery } from "./physics.js"
+import { PLAYER_HEIGHT, collide, isFree, walk, type CollisionQuery } from "./physics.js"
 import type { Box } from "./types.js"
 
 /** a world of full nodes */
@@ -154,5 +154,66 @@ describe("nodebox collision", () => {
         expect(r.x).toBeCloseTo(2)
         expect(r.hitX).toBe(false)
         expect(isFree(world, 2, 0.8, 0)).toBe(true)
+    })
+})
+
+describe("walk", () => {
+    const SLAB: Box = [-0.5, -0.5, -0.5, 0.5, 0, 0.5]
+    const STAIR: Box[] = [SLAB, [-0.5, 0, 0, 0.5, 0.5, 0.5]]
+    // a floor at y = 0 (top at 0.5), a slab at x = 2, a stair at z = 2 (rising towards z+), a full node at x = -2
+    const world: CollisionQuery = {
+        boxes: (x, y, z) => {
+            if (y <= 0) return [UNIT_BOX]
+            if (y !== 1) return []
+            if (x === 2 && z === 0) return [SLAB]
+            if (x === 0 && z === 2) return STAIR
+            if (x === -2 && z === 0) return [UNIT_BOX]
+            return []
+        }
+    }
+
+    it("walks up a slab without jumping", () => {
+        const r = walk(world, 1, 0.5, 0, 0.5, -0.01, 0, true)
+        expect(r.x).toBeCloseTo(1.5)
+        expect(r.y).toBeCloseTo(1)
+        expect(r.onGround).toBe(true)
+        expect(r.hitX).toBe(false)
+    })
+
+    it("walks up both steps of a stair", () => {
+        let r = walk(world, 0, 0.5, 1, 0, -0.01, 0.4, true)
+        expect(r.z).toBeCloseTo(1.4)
+        expect(r.y).toBeCloseTo(1)
+        r = walk(world, r.x, r.y, r.z, 0, -0.01, 0.4, r.onGround)
+        expect(r.z).toBeCloseTo(1.8)
+        expect(r.y).toBeCloseTo(1.5)
+        expect(r.onGround).toBe(true)
+    })
+
+    it("is still blocked by a full node", () => {
+        const r = walk(world, -1, 0.5, 0, -0.5, -0.01, 0, true)
+        expect(r.x).toBeCloseTo(-1.2)
+        expect(r.y).toBeCloseTo(0.5)
+        expect(r.hitX).toBe(true)
+    })
+
+    it("does not step up while falling or jumping", () => {
+        const falling = walk(world, 1, 0.7, 0, 0.5, -0.05, 0, false)
+        expect(falling.x).toBeCloseTo(1.2)
+        expect(falling.hitX).toBe(true)
+        const jumping = walk(world, 1, 0.5, 0, 0.5, 0.05, 0, true)
+        expect(jumping.x).toBeCloseTo(1.2)
+    })
+
+    it("does not step up under a low ceiling", () => {
+        // ceiling at y = 3 (lower face at 2.5): standing on the slab (1 + 1.77) does not fit
+        const low: CollisionQuery = { boxes: (x, y, z) => y === 3 ? [UNIT_BOX] : world.boxes(x, y, z) }
+        const r = walk(low, 1, 0.5, 0, 0.5, -0.01, 0, true)
+        expect(r.x).toBeCloseTo(1.2)
+        expect(r.y).toBeCloseTo(0.5)
+    })
+
+    it("is the plain collision when nothing blocks", () => {
+        expect(walk(world, 0, 0.5, 0, 0.3, -0.01, 0.2, true)).toEqual(collide(world, 0, 0.5, 0, 0.3, -0.01, 0.2))
     })
 })

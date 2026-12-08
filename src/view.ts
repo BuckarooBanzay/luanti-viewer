@@ -1,7 +1,7 @@
 import {
     Box3, Euler, Fog, Frustum, type Group, Matrix4, PerspectiveCamera, Scene, Vector3, WebGLRenderer
 } from "three"
-import { PLAYER_EYE_HEIGHT, collide, isFree } from "./physics.js"
+import { PLAYER_EYE_HEIGHT, collide, isFree, walk } from "./physics.js"
 import { PointerLockControls } from "three/examples/jsm/controls/PointerLockControls.js"
 import { MapblockLoader, UNLOAD_MARGIN } from "./loader.js"
 import { MAPBLOCK_SIZE, type ParsedMapblock } from "./mapblock.js"
@@ -326,7 +326,7 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         }
         verticalSpeed = Math.max(verticalSpeed - GRAVITY * dt, -MAX_FALL_SPEED)
 
-        const result = collide(world.solidBoxes, x, y, z, dx, verticalSpeed * dt, dz)
+        const result = walk(world.solidBoxes, x, y, z, dx, verticalSpeed * dt, dz, onGround)
         if (result.hitY) {
             verticalSpeed = 0
         }
