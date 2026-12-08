@@ -10,15 +10,11 @@ export const PLAYER_EYE_HEIGHT = 1.625
 const EPSILON = 1e-6
 
 /** the part of the world the collision needs */
-export type SolidQuery = {
-    /** true if the node at the integer node position blocks the player */
-    isSolid(x: number, y: number, z: number): boolean
-}
-
-/** the part of the world the box based collision needs */
 export type CollisionQuery = {
     /** the collision boxes of the node at the integer position, relative to the node center */
     boxes(x: number, y: number, z: number): readonly Box[]
+    /** how far any box can reach beyond its node (nodes), 0 if absent */
+    readonly overhang?: number
 }
 
 export type CollisionResult = {
@@ -34,85 +30,97 @@ export type CollisionResult = {
     onGround: boolean
 }
 
-/** true if the player box does not overlap a solid node */
-export function isFree(
-    world: SolidQuery, x: number, y: number, z: number, halfWidth = PLAYER_HALF_WIDTH, height = PLAYER_HEIGHT
+/**
+ * calls `visit` with every box (absolute coordinates) of the nodes that can overlap the range `min .. max`,
+ * stops early if `visit` returns true
+ */
+function forEachBox(
+    world: CollisionQuery, min: readonly number[], max: readonly number[],
+    visit: (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => boolean
 ): boolean {
-    const x0 = Math.floor(x - halfWidth + 0.5 + EPSILON), x1 = Math.floor(x + halfWidth + 0.5 - EPSILON)
-    const y0 = Math.floor(y + 0.5 + EPSILON), y1 = Math.floor(y + height + 0.5 - EPSILON)
-    const z0 = Math.floor(z - halfWidth + 0.5 + EPSILON), z1 = Math.floor(z + halfWidth + 0.5 - EPSILON)
+    // boxes reaching into neighbor nodes (doors, fence gates) are found by searching further
+    const margin = Math.ceil(world.overhang ?? 0)
+    const x0 = Math.floor(min[0]! + 0.5) - margin, x1 = Math.floor(max[0]! + 0.5) + margin
+    const y0 = Math.floor(min[1]! + 0.5) - margin, y1 = Math.floor(max[1]! + 0.5) + margin
+    const z0 = Math.floor(min[2]! + 0.5) - margin, z1 = Math.floor(max[2]! + 0.5) + margin
     for (let nz = z0; nz <= z1; nz++) {
         for (let ny = y0; ny <= y1; ny++) {
             for (let nx = x0; nx <= x1; nx++) {
-                if (world.isSolid(nx, ny, nz)) {
-                    return false
-                }
-            }
-        }
-    }
-    return true
-}
-
-/**
- * Moves the player box by `dx, dy, dz` and stops it at solid nodes, all in engine coordinates:
- * a node at integer position `n` fills the range `n - 0.5 .. n + 0.5` on every axis.
- * The axes are resolved one after the other (y, x, z), so the box slides along walls and floors.
- */
-export function collide(
-    world: SolidQuery, x: number, y: number, z: number, dx: number, dy: number, dz: number,
-    halfWidth = PLAYER_HALF_WIDTH, height = PLAYER_HEIGHT
-): CollisionResult {
-    // box minimum and size per axis (x, y, z)
-    const min = [x - halfWidth, y, z - halfWidth]
-    const size = [halfWidth * 2, height, halfWidth * 2]
-    const hit = [false, false, false]
-
-    const move = (axis: number, delta: number) => {
-        if (delta === 0) {
-            return
-        }
-        const a = axis, b = (axis + 1) % 3, c = (axis + 2) % 3
-        // node range overlapped by the box on the two other axes
-        const b0 = Math.floor(min[b]! + 0.5 + EPSILON), b1 = Math.floor(min[b]! + size[b]! + 0.5 - EPSILON)
-        const c0 = Math.floor(min[c]! + 0.5 + EPSILON), c1 = Math.floor(min[c]! + size[c]! + 0.5 - EPSILON)
-        const solid = (n: number) => {
-            const p = [0, 0, 0]
-            p[a] = n
-            for (let i = b0; i <= b1; i++) {
-                for (let j = c0; j <= c1; j++) {
-                    p[b] = i
-                    p[c] = j
-                    if (world.isSolid(p[0]!, p[1]!, p[2]!)) {
+                for (const b of world.boxes(nx, ny, nz)) {
+                    if (visit(nx + b[0], ny + b[1], nz + b[2], nx + b[3], ny + b[4], nz + b[5])) {
                         return true
                     }
                 }
             }
-            return false
         }
+    }
+    return false
+}
+
+/** true if the player box does not overlap a collision box */
+export function isFree(
+    world: CollisionQuery, x: number, y: number, z: number, halfWidth = PLAYER_HALF_WIDTH, height = PLAYER_HEIGHT
+): boolean {
+    const min = [x - halfWidth, y, z - halfWidth]
+    const max = [x + halfWidth, y + height, z + halfWidth]
+    return !forEachBox(world, min, max, (x0, y0, z0, x1, y1, z1) =>
+        x0 < max[0]! - EPSILON && x1 > min[0]! + EPSILON &&
+        y0 < max[1]! - EPSILON && y1 > min[1]! + EPSILON &&
+        z0 < max[2]! - EPSILON && z1 > min[2]! + EPSILON)
+}
+
+/**
+ * Moves the player box by `dx, dy, dz` and stops it at the collision boxes of the nodes, all in engine coordinates:
+ * the boxes are relative to the node center, a full node at integer position `n` fills `n - 0.5 .. n + 0.5`.
+ * The axes are resolved one after the other (y, x, z), so the box slides along walls and floors.
+ * Boxes the player is already inside of are ignored, a stuck player can move out.
+ */
+export function collide(
+    world: CollisionQuery, x: number, y: number, z: number, dx: number, dy: number, dz: number,
+    halfWidth = PLAYER_HALF_WIDTH, height = PLAYER_HEIGHT
+): CollisionResult {
+    // box minimum and maximum per axis (x, y, z)
+    const min = [x - halfWidth, y, z - halfWidth]
+    const max = [x + halfWidth, y + height, z + halfWidth]
+    const hit = [false, false, false]
+    // the swept range of the current axis
+    const sweepMin = [0, 0, 0], sweepMax = [0, 0, 0]
+    const box = [0, 0, 0, 0, 0, 0]
+
+    const move = (a: number, delta: number) => {
+        if (delta === 0) {
+            return
+        }
+        const b = (a + 1) % 3, c = (a + 2) % 3
+        for (let i = 0; i < 3; i++) {
+            sweepMin[i] = min[i]!
+            sweepMax[i] = max[i]!
+        }
+        sweepMin[a] = min[a]! + Math.min(delta, 0)
+        sweepMax[a] = max[a]! + Math.max(delta, 0)
 
         let allowed = delta
-        if (delta > 0) {
-            const front = min[a]! + size[a]!
-            // nodes whose lower face is at or beyond the front of the box
-            for (let n = Math.ceil(front - 0.5 - EPSILON); n - 0.5 < front + delta; n++) {
-                if (solid(n)) {
-                    allowed = Math.max(n - 0.5 - front, 0)
-                    hit[a] = true
-                    break
-                }
+        forEachBox(world, sweepMin, sweepMax, (x0, y0, z0, x1, y1, z1) => {
+            box[0] = x0; box[1] = y0; box[2] = z0; box[3] = x1; box[4] = y1; box[5] = z1
+            // only boxes overlapping the player on the two other axes, touching does not count
+            if (box[b]! >= max[b]! - EPSILON || box[b + 3]! <= min[b]! + EPSILON
+                || box[c]! >= max[c]! - EPSILON || box[c + 3]! <= min[c]! + EPSILON) {
+                return false
             }
-        } else {
-            const back = min[a]!
-            // nodes whose upper face is at or below the back of the box
-            for (let n = Math.floor(back - 0.5 + EPSILON); n + 0.5 > back + delta; n--) {
-                if (solid(n)) {
-                    allowed = Math.min(n + 0.5 - back, 0)
+            if (delta > 0) {
+                // the lower face has to be at or beyond the front of the box
+                if (box[a]! >= max[a]! - EPSILON && box[a]! - max[a]! < allowed) {
+                    allowed = Math.max(box[a]! - max[a]!, 0)
                     hit[a] = true
-                    break
                 }
+            } else if (box[a + 3]! <= min[a]! + EPSILON && box[a + 3]! - min[a]! > allowed) {
+                allowed = Math.min(box[a + 3]! - min[a]!, 0)
+                hit[a] = true
             }
-        }
+            return false
+        })
         min[a] = min[a]! + allowed
+        max[a] = max[a]! + allowed
     }
 
     move(1, dy)

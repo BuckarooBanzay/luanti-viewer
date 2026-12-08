@@ -260,7 +260,6 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
     const fastFactor = () => pressed.has("KeyE") || touch?.input.fast ? FAST_FACTOR : 1
     // flying without noclip: a small box around the camera is stopped by the loaded walkable nodes
     let noclip = false
-    const obstacles = { isSolid: (x: number, y: number, z: number) => world.isObstacle(x, y, z) }
     const flyMove = (dt: number) => {
         const distance = moveSpeed * fastFactor() * dt
         const f = forwardAxis(), r = rightAxis()
@@ -280,9 +279,10 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         controls.moveRight(forward.x)
         camera.position.y += forward.y
         // a camera that is already inside of a node (e.g. the mapblocks were loaded around it) moves freely to get out
-        if (!noclip && isFree(obstacles, x, y, z, CAMERA_HALF_SIZE, CAMERA_HALF_SIZE * 2)) {
+        if (!noclip && isFree(world.obstacleBoxes, x, y, z, CAMERA_HALF_SIZE, CAMERA_HALF_SIZE * 2)) {
             const result = collide(
-                obstacles, x, y, z, -camera.position.x - x, camera.position.y - CAMERA_HALF_SIZE - y, camera.position.z - z,
+                world.obstacleBoxes, x, y, z,
+                -camera.position.x - x, camera.position.y - CAMERA_HALF_SIZE - y, camera.position.z - z,
                 CAMERA_HALF_SIZE, CAMERA_HALF_SIZE * 2)
             camera.position.set(-result.x, result.y + CAMERA_HALF_SIZE, result.z)
         }
@@ -296,9 +296,9 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
     const walkMove = (dt: number) => {
         let x = -camera.position.x, y = camera.position.y - PLAYER_EYE_HEIGHT, z = camera.position.z
         // inside of a node (e.g. after switching the mode or while the mapblocks load): lift to the next free space
-        if (!isFree(world, x, y, z)) {
+        if (!isFree(world.solidBoxes, x, y, z)) {
             for (let i = 1; i <= MAX_UNSTUCK; i++) {
-                if (isFree(world, x, y + i, z)) {
+                if (isFree(world.solidBoxes, x, y + i, z)) {
                     camera.position.y += i
                     y += i
                     verticalSpeed = 0
@@ -326,7 +326,7 @@ export function createView(element: HTMLElement, options: ViewerOptions): Viewer
         }
         verticalSpeed = Math.max(verticalSpeed - GRAVITY * dt, -MAX_FALL_SPEED)
 
-        const result = collide(world, x, y, z, dx, verticalSpeed * dt, dz)
+        const result = collide(world.solidBoxes, x, y, z, dx, verticalSpeed * dt, dz)
         if (result.hitY) {
             verticalSpeed = 0
         }

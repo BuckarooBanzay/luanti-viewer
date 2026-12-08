@@ -82,6 +82,8 @@ Each step is committed on its own with passing tests.
     already inside, so a stuck player can get out
   - the allowed distance is the smallest gap to the face of a box ahead of the movement
 - `isFree`: no box overlaps the player box.
+- The overhang comes with the query (`CollisionQuery.overhang`, read from `NodeRegistry.maxCollisionOverhang`);
+  `World.isSolid` / `isObstacle` are removed, the views use `World.solidBoxes` / `obstacleBoxes`.
 - Adapter for the existing tests: `boxes = isSolid(x, y, z) ? [UNIT_BOX] : []`; the current test cases must pass
   unchanged.
 - New tests: walking onto a half slab (blocked without step-up), standing on a slab top (y = 0), a rotated facedir

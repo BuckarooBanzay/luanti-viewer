@@ -27,9 +27,9 @@ export class World {
     private readonly connectCache = new Map<number, boolean>()
 
     /** collision of the walking player: positions without a loaded mapblock are full nodes (the player waits for them) */
-    readonly solidBoxes: CollisionQuery = { boxes: (x, y, z) => this.boxesAt(x, y, z, FULL_NODE) }
+    readonly solidBoxes: CollisionQuery = this.query(FULL_NODE)
     /** collision of the flying camera: positions without a loaded mapblock are free */
-    readonly obstacleBoxes: CollisionQuery = { boxes: (x, y, z) => this.boxesAt(x, y, z, NO_BOXES) }
+    readonly obstacleBoxes: CollisionQuery = this.query(NO_BOXES)
 
     constructor(private readonly nodes: NodeRegistry) {}
 
@@ -78,25 +78,14 @@ export class World {
         return true
     }
 
-    /**
-     * true if the node at the given node position (engine coordinates) blocks the player:
-     * walkable nodes and positions without a loaded mapblock (the player waits for them)
-     */
-    isSolid(x: number, y: number, z: number): boolean {
-        return this.blocksAt(x, y, z, true)
-    }
-
-    /**
-     * true if a loaded walkable node is at the given node position (engine coordinates),
-     * unlike `isSolid` positions without a loaded mapblock are free: the flying camera is not held back by them
-     */
-    isObstacle(x: number, y: number, z: number): boolean {
-        return this.blocksAt(x, y, z, false)
-    }
-
-    private blocksAt(x: number, y: number, z: number, unloaded: boolean): boolean {
-        const id = this.idAt(x, y, z)
-        return id === CONTENT_IGNORE ? unloaded : this.nodes.infos[id]!.walkable
+    private query(unloaded: readonly Box[]): CollisionQuery {
+        const world = this
+        return {
+            boxes: (x, y, z) => world.boxesAt(x, y, z, unloaded),
+            get overhang() {
+                return world.nodes.maxCollisionOverhang
+            }
+        }
     }
 
     /** the content id at a node position, CONTENT_IGNORE if the mapblock is not loaded */

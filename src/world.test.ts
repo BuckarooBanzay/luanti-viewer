@@ -51,20 +51,22 @@ describe("World", () => {
         await registry.ensure(["air", "stone", "ghost"])
         const w = new World(registry)
         w.set({ x: 0, y: 0, z: 0 }, createBlock(["air", "stone", "ghost"], (x, y) => [y === 0 ? 1 : x === 3 ? 2 : 0, 0, 0]))
-        expect(w.isSolid(5, 0, 5)).toBe(true)
-        expect(w.isSolid(5, 1, 5)).toBe(false)
+        const solid = (x: number, y: number, z: number) => w.solidBoxes.boxes(x, y, z).length > 0
+        const obstacle = (x: number, y: number, z: number) => w.obstacleBoxes.boxes(x, y, z).length > 0
+        expect(solid(5, 0, 5)).toBe(true)
+        expect(solid(5, 1, 5)).toBe(false)
         // not walkable
-        expect(w.isSolid(3, 1, 5)).toBe(false)
+        expect(solid(3, 1, 5)).toBe(false)
         // not loaded
-        expect(w.isSolid(16, 0, 0)).toBe(true)
-        expect(w.isSolid(-1, 0, 0)).toBe(true)
+        expect(solid(16, 0, 0)).toBe(true)
+        expect(solid(-1, 0, 0)).toBe(true)
 
         // obstacles of the flying camera: the same nodes, but nothing outside of the loaded mapblocks
-        expect(w.isObstacle(5, 0, 5)).toBe(true)
-        expect(w.isObstacle(5, 1, 5)).toBe(false)
-        expect(w.isObstacle(3, 1, 5)).toBe(false)
-        expect(w.isObstacle(16, 0, 0)).toBe(false)
-        expect(w.isObstacle(-1, 0, 0)).toBe(false)
+        expect(obstacle(5, 0, 5)).toBe(true)
+        expect(obstacle(5, 1, 5)).toBe(false)
+        expect(obstacle(3, 1, 5)).toBe(false)
+        expect(obstacle(16, 0, 0)).toBe(false)
+        expect(obstacle(-1, 0, 0)).toBe(false)
     })
 
     it("returns the collision boxes of the nodes", async () => {
