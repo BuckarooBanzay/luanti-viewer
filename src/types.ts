@@ -140,6 +140,10 @@ export type NodeDefinition = {
     color?: string | Color | null
     /** only present for drawtype "nodebox" */
     node_box?: NodeBox | null
+    /** collision shape, same format as node_box; falls back to node_box (drawtype "nodebox") or a full node if absent */
+    collision_box?: NodeBox | null
+    /** selection (pointing) shape, same format as node_box */
+    selection_box?: NodeBox | null
     /** mesh file name (.obj / .b3d), only present for drawtype "mesh" */
     mesh?: string | null
     /** node names or "group:<name>", only present for connected nodeboxes */

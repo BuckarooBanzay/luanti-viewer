@@ -20,6 +20,8 @@ function mtwebview.export_nodedefs()
             palette = def.palette,
             waving = def.waving,
             node_box = def.node_box,
+            collision_box = def.collision_box,
+            selection_box = def.selection_box,
             connects_to = def.connects_to,
             connect_sides = def.connect_sides,
             walkable = def.walkable,
