@@ -1,3 +1,5 @@
+import type { Box } from "./types.js"
+
 /** player collision box (nodes), the engine's default: 0.6 wide and 1.77 high, the position is at the feet */
 export const PLAYER_HALF_WIDTH = 0.3
 export const PLAYER_HEIGHT = 1.77
@@ -11,6 +13,12 @@ const EPSILON = 1e-6
 export type SolidQuery = {
     /** true if the node at the integer node position blocks the player */
     isSolid(x: number, y: number, z: number): boolean
+}
+
+/** the part of the world the box based collision needs */
+export type CollisionQuery = {
+    /** the collision boxes of the node at the integer position, relative to the node center */
+    boxes(x: number, y: number, z: number): readonly Box[]
 }
 
 export type CollisionResult = {

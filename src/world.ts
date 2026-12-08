@@ -1,7 +1,9 @@
 import { MAPBLOCK_SIZE, MAPBLOCK_VOLUME, getNodeIndex, type ParsedMapblock } from "./mapblock.js"
 import { PADDED_SIZE, type Neighborhood } from "./mesh/mesher.js"
+import { CONNECTION_DIRS, nodeboxConnects, resolveNodeBoxes, UNIT_BOX } from "./mesh/nodebox.js"
 import { CONTENT_IGNORE, type NodeRegistry } from "./mesh/nodes.js"
-import type { MapblockPosition } from "./types.js"
+import type { CollisionQuery } from "./physics.js"
+import type { Box, MapblockPosition } from "./types.js"
 
 type Block = {
     pos: MapblockPosition
@@ -13,9 +15,21 @@ type Block = {
 
 const key = (x: number, y: number, z: number) => `${x},${y},${z}`
 
+const NO_BOXES: readonly Box[] = Object.freeze([])
+const FULL_NODE: readonly Box[] = Object.freeze([UNIT_BOX])
+
 /** the loaded mapblocks of a scene */
 export class World {
     private readonly blocks = new Map<string, Block>()
+    /** resolved collision boxes by `id * 256 + param2` (connected boxes: by `id * 64 + connections`) */
+    private readonly boxCache = new Map<number, readonly Box[]>()
+    private readonly connectedBoxCache = new Map<number, readonly Box[]>()
+    private readonly connectCache = new Map<number, boolean>()
+
+    /** collision of the walking player: positions without a loaded mapblock are full nodes (the player waits for them) */
+    readonly solidBoxes: CollisionQuery = { boxes: (x, y, z) => this.boxesAt(x, y, z, FULL_NODE) }
+    /** collision of the flying camera: positions without a loaded mapblock are free */
+    readonly obstacleBoxes: CollisionQuery = { boxes: (x, y, z) => this.boxesAt(x, y, z, NO_BOXES) }
 
     constructor(private readonly nodes: NodeRegistry) {}
 
@@ -81,13 +95,75 @@ export class World {
     }
 
     private blocksAt(x: number, y: number, z: number, unloaded: boolean): boolean {
+        const id = this.idAt(x, y, z)
+        return id === CONTENT_IGNORE ? unloaded : this.nodes.infos[id]!.walkable
+    }
+
+    /** the content id at a node position, CONTENT_IGNORE if the mapblock is not loaded */
+    private idAt(x: number, y: number, z: number): number {
+        const bx = Math.floor(x / MAPBLOCK_SIZE), by = Math.floor(y / MAPBLOCK_SIZE), bz = Math.floor(z / MAPBLOCK_SIZE)
+        const block = this.blocks.get(key(bx, by, bz))
+        return block
+            ? block.ids[getNodeIndex(x - bx * MAPBLOCK_SIZE, y - by * MAPBLOCK_SIZE, z - bz * MAPBLOCK_SIZE)]!
+            : CONTENT_IGNORE
+    }
+
+    /** the collision boxes of a node, relative to its center */
+    private boxesAt(x: number, y: number, z: number, unloaded: readonly Box[]): readonly Box[] {
         const bx = Math.floor(x / MAPBLOCK_SIZE), by = Math.floor(y / MAPBLOCK_SIZE), bz = Math.floor(z / MAPBLOCK_SIZE)
         const block = this.blocks.get(key(bx, by, bz))
         if (!block) {
             return unloaded
         }
-        const id = block.ids[getNodeIndex(x - bx * MAPBLOCK_SIZE, y - by * MAPBLOCK_SIZE, z - bz * MAPBLOCK_SIZE)]!
-        return id === CONTENT_IGNORE ? unloaded : this.nodes.infos[id]!.walkable
+        const index = getNodeIndex(x - bx * MAPBLOCK_SIZE, y - by * MAPBLOCK_SIZE, z - bz * MAPBLOCK_SIZE)
+        const id = block.ids[index]!
+        if (id === CONTENT_IGNORE) {
+            return unloaded
+        }
+        const info = this.nodes.infos[id]!
+        const box = info.collisionBox
+        if (!box) {
+            return NO_BOXES
+        }
+
+        if (box.type === "connected") {
+            let connections = 0
+            for (let dir = 0; dir < 6; dir++) {
+                const [ox, oy, oz] = CONNECTION_DIRS[dir]!
+                if (this.connects(id, this.idAt(x + ox, y + oy, z + oz))) {
+                    connections |= 1 << dir
+                }
+            }
+            const cacheKey = id * 64 + connections
+            let boxes = this.connectedBoxCache.get(cacheKey)
+            if (!boxes) {
+                boxes = resolveNodeBoxes(box, info, 0, connections)
+                this.connectedBoxCache.set(cacheKey, boxes)
+            }
+            return boxes
+        }
+
+        const param2 = block.param2[index]!
+        const cacheKey = id * 256 + param2
+        let boxes = this.boxCache.get(cacheKey)
+        if (!boxes) {
+            boxes = box.type === "regular" ? FULL_NODE : resolveNodeBoxes(box, info, param2, 0)
+            this.boxCache.set(cacheKey, boxes)
+        }
+        return boxes
+    }
+
+    private connects(from: number, to: number): boolean {
+        if (to === CONTENT_IGNORE) {
+            return false
+        }
+        const cacheKey = from * 65536 + to
+        let result = this.connectCache.get(cacheKey)
+        if (result === undefined) {
+            result = nodeboxConnects(this.nodes.infos[from]!, this.nodes.infos[to]!)
+            this.connectCache.set(cacheKey, result)
+        }
+        return result
     }
 
     /** copies the nodes of a mapblock and the adjacent nodes of its 26 neighbors into the padded arrays */

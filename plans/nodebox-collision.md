@@ -68,8 +68,10 @@ Each step is committed on its own with passing tests.
   ```
 - `World` provides two variants, matching today's `isSolid` / `isObstacle`: unloaded positions return the unit box
   (walking, the player waits for the mapblocks) or no boxes (flying camera).
-- Boxes of non-connected nodes are cached per `id * 256 + param2`; connected boxes are resolved per call from the six
-  neighbor ids (looked up like `blocksAt`).
+- Boxes of non-connected nodes are cached per `id * 256 + param2`; connected boxes are resolved from the six
+  neighbor ids (looked up like `blocksAt`) and cached per `id * 64 + connections`.
+- Implemented as `World.solidBoxes` / `World.obstacleBoxes`; `isSolid` / `isObstacle` stay until step 5 switches
+  `collide` / `isFree` over and removes them.
 
 ### 5. Box based `collide` / `isFree`
 
