@@ -49,8 +49,9 @@ Each step is committed on its own with passing tests.
 
 - `src/mesh/nodes.ts`: add `collisionBox: CompiledNodeBox | null` to `NodeInfo`:
   - not walkable → `null` (no boxes)
-  - `collision_box` present → `compileNodeBox` of it
-  - else drawtype `nodebox` → the compiled `node_box`
+  - `collision_box` with fixed boxes → `compileNodeBox` of it (`MapNode::getCollisionBoxes` ignores a
+    `collision_box` without fixed boxes)
+  - else the compiled `node_box`, for every drawtype (the engine default `node_box` is `regular`)
   - else → a `regular` box (full unit cube)
 - `compileNodeBox` takes the `NodeBox` instead of the whole definition.
 - Track the largest extent of any collision box beyond ±0.5 in the registry (`maxCollisionOverhang`), used in step 5

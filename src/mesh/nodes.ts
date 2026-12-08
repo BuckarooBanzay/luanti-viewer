@@ -1,4 +1,4 @@
-import type { AlphaMode, Box, BoxList, Color, DrawType, NodeDefinition, ParamType2, Tile, TileAnimation } from "../types.js"
+import type { AlphaMode, Box, BoxList, Color, DrawType, NodeBox, NodeDefinition, ParamType2, Tile, TileAnimation } from "../types.js"
 import type { Model } from "../models/model.js"
 
 /** everything needed to create a material for a node face */
@@ -60,6 +60,8 @@ export type NodeInfo = {
     /** param2 contains a rotation (facedir, 4dir or wallmounted) */
     param2IsRotation: boolean
     nodeBox: CompiledNodeBox | null
+    /** collision shape, null if the node is not walkable */
+    collisionBox: CompiledNodeBox | null
     raillikeGroup: number
     liquidRange: number
     /** set by the viewer once the model is loaded */
@@ -91,8 +93,7 @@ export function repairBox(b: ArrayLike<number>): Box {
     ]
 }
 
-function compileNodeBox(def: NodeDefinition): CompiledNodeBox {
-    const nb = def.node_box
+export function compileNodeBox(nb: NodeBox | null | undefined): CompiledNodeBox {
     const result: CompiledNodeBox = {
         type: "regular",
         fixed: [],
@@ -127,6 +128,48 @@ function compileNodeBox(def: NodeDefinition): CompiledNodeBox {
         result.wallSide = toBoxes(nb.wall_side)[0] ?? null
     }
     return result
+}
+
+const REGULAR_BOX = compileNodeBox(null)
+
+/**
+ * see MapNode::getCollisionBoxes: the collision_box is only used if it has fixed boxes,
+ * otherwise the node_box (a full node if absent, for every drawtype)
+ */
+function compileCollisionBox(def: NodeDefinition, walkable: boolean, nodeBox: CompiledNodeBox | null): CompiledNodeBox | null {
+    if (!walkable) {
+        return null
+    }
+    const collision = def.collision_box ? compileNodeBox(def.collision_box) : null
+    if (collision && collision.fixed.length > 0) {
+        return collision
+    }
+    return nodeBox ?? (def.node_box ? compileNodeBox(def.node_box) : REGULAR_BOX)
+}
+
+/** the largest distance any box can reach beyond the node boundary (±0.5), in any direction after rotation */
+export function nodeBoxOverhang(box: CompiledNodeBox, param2Type: ParamType2): number {
+    let max = 0
+    const visit = (b: Box | null) => {
+        if (b) {
+            for (const v of b) {
+                max = Math.max(max, Math.abs(v) - 0.5)
+            }
+        }
+    }
+    box.fixed.forEach(visit)
+    box.connect.forEach(list => list.forEach(visit))
+    box.disconnected.forEach(list => list.forEach(visit))
+    box.disconnectedAll.forEach(visit)
+    box.disconnectedSides.forEach(visit)
+    visit(box.wallTop)
+    visit(box.wallBottom)
+    visit(box.wallSide)
+    if (box.type === "leveled" && param2Type === "leveled" && box.fixed.length > 0) {
+        // the top of the boxes is set to the level (up to 127 / 64)
+        max = Math.max(max, -0.5 + 127 / 64 - 0.5)
+    }
+    return max
 }
 
 function resolveDrawType(drawtype: DrawType): ResolvedDrawType {
@@ -184,6 +227,8 @@ export class NodeRegistry {
     /** running and finished requests by node name */
     private readonly requests = new Map<string, Promise<NodeDefinition | null>>()
     private air = -1
+    /** the largest overhang of any collision box of the compiled nodes beyond the node boundary */
+    maxCollisionOverhang = 0
 
     constructor(private readonly source: NodeDefinitionSource, private readonly tiles: TileRegistry) {
         this.infos.push(this.compile(CONTENT_IGNORE, {
@@ -259,6 +304,13 @@ export class NodeRegistry {
     private compile(id: number, def: NodeDefinition): NodeInfo {
         const drawtype = resolveDrawType(def.drawtype)
         const alpha = resolveAlpha(def)
+        const walkable = def.walkable ?? true
+        const nodeBox = drawtype === "nodebox" ? compileNodeBox(def.node_box) : null
+        const collisionBox = compileCollisionBox(def, walkable, nodeBox)
+        if (collisionBox) {
+            this.maxCollisionOverhang = Math.max(this.maxCollisionOverhang,
+                nodeBoxOverhang(collisionBox, def.paramtype2 ?? "none"))
+        }
 
         return {
             id,
@@ -267,7 +319,7 @@ export class NodeRegistry {
             drawtype,
             solid: drawtype === "normal",
             isAir: def.name === "air",
-            walkable: def.walkable ?? true,
+            walkable,
             tiles: drawtype === "airlike" ? [-1, -1, -1, -1, -1, -1] : this.compileTiles(def, drawtype, alpha),
             specialTiles: this.compileSpecialTiles(def, drawtype, alpha),
             alpha,
@@ -277,7 +329,8 @@ export class NodeRegistry {
             color: parseNodeColor(def.color),
             param2Type: def.paramtype2 ?? "none",
             param2IsRotation: ROTATION_PARAM2.has(def.paramtype2),
-            nodeBox: drawtype === "nodebox" ? compileNodeBox(def) : null,
+            nodeBox,
+            collisionBox,
             raillikeGroup: def.groups?.["connect_to_raillike"] ?? 0,
             liquidRange: Math.min(Math.max(def.liquid_range ?? 8, 1), 8),
             model: null
