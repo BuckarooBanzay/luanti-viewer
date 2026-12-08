@@ -7,10 +7,13 @@
  * the top left corner. The viewer converts the result for three.js.
  */
 import type { Box } from "../types.js"
-import { CONTENT_IGNORE, repairBox, type NodeInfo, type NodeRegistry } from "./nodes.js"
 import {
-    applyMat3, facedirMatrix, FACEDIR_TILES, multiply, rotationXY, rotationXZ, rotationYZ, WALLMOUNTED_TO_FACEDIR,
-    type Mat3
+    CONNECTION_DIRS, DWM_S1, DWM_S2, DWM_XN, DWM_XP, DWM_YN, DWM_YP, DWM_ZN, DWM_ZP, getFaceDir, getWallMounted,
+    nodeboxConnects, resolveNodeBoxes, UNIT_BOX
+} from "./nodebox.js"
+import { CONTENT_IGNORE, type NodeInfo, type NodeRegistry } from "./nodes.js"
+import {
+    applyMat3, facedirMatrix, FACEDIR_TILES, multiply, rotationXY, rotationXZ, rotationYZ, type Mat3
 } from "./rotation.js"
 
 /** edge length of the padded node arrays: a mapblock plus one node on each side */
@@ -79,7 +82,7 @@ const FACE_CORNERS = [
 ] as const
 
 // connection order of connected nodeboxes: top, bottom, front, left, back, right
-const CONNECTION_OFFSETS = [DY, -DY, -DZ, -DX, DZ, DX]
+const CONNECTION_OFFSETS = CONNECTION_DIRS.map(([x, y, z]) => x * DX + y * DY + z * DZ)
 
 // g_6dirs / g_26dirs of the engine (first 18 entries)
 const DIRS_26 = [
@@ -90,10 +93,6 @@ const DIRS_26 = [
 ] as const
 const D6_ZP = 0, D6_YP = 1, D6_XP = 2, D6_ZN = 3, D6_YN = 4, D6_XN = 5
 
-// wallmounted directions
-const DWM_YP = 0, DWM_YN = 1, DWM_XP = 2, DWM_XN = 3, DWM_ZP = 4, DWM_ZN = 5, DWM_S1 = 6, DWM_S2 = 7
-
-const UNIT_BOX: Box = [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5]
 const DEFAULT_UV = [0, 0, 1, 0, 1, 1, 0, 1]
 
 /** brightness (0..1) per light level, see src/light.cpp with the default settings of the engine */
@@ -519,34 +518,11 @@ export class MapblockMesher {
     // ---- param2 ----
 
     private getFaceDir(allowWallmounted: boolean): number {
-        const param2 = this.param2[this.index]!
-        switch (this.info.param2Type) {
-            case "facedir":
-            case "colorfacedir":
-                return (param2 & 0x1f) % 24
-            case "4dir":
-            case "color4dir":
-                return param2 & 0x03
-            case "wallmounted":
-            case "colorwallmounted":
-                return allowWallmounted ? WALLMOUNTED_TO_FACEDIR[Math.min(param2 & 0x07, 7)]! : 0
-        }
-        return 0
+        return getFaceDir(this.info, this.param2[this.index]!, allowWallmounted)
     }
 
     private getWallMounted(): number {
-        const type = this.info.param2Type
-        if (type === "wallmounted" || type === "colorwallmounted") {
-            return Math.min(this.param2[this.index]! & 0x07, 7)
-        }
-        switch (this.info.drawtype) {
-            case "signlike":
-            case "torchlike":
-            case "plantlike":
-            case "plantlike_rooted":
-                return DWM_YN
-        }
-        return DWM_YP
+        return getWallMounted(this.info, this.param2[this.index]!)
     }
 
     private getDegRotate(): number {
@@ -1160,71 +1136,10 @@ export class MapblockMesher {
         const key = from.id * 65536 + toId
         let result = this.connectCache.get(key)
         if (result === undefined) {
-            const to = this.infos[toId]!
-            result = connectsTo(from, to)
-            if (result && to.nodeBox?.type === "connected") {
-                // both sides have to agree
-                result = connectsTo(to, from)
-            }
+            result = nodeboxConnects(from, this.infos[toId]!)
             this.connectCache.set(key, result)
         }
         return result
-    }
-
-    private collectNodeBoxes(connections: number): Box[] {
-        const info = this.info
-        const nodeBox = info.nodeBox!
-        const boxes: Box[] = []
-
-        switch (nodeBox.type) {
-            case "fixed":
-            case "leveled": {
-                const facedir = this.getFaceDir(true)
-                const rotation = facedir !== 0 ? facedirMatrix(facedir) : null
-                // getLevel: the level is stored in param2 for leveled nodes
-                const level = info.param2Type === "leveled" ? this.param2[this.index]! & 0x7f : 0
-                for (const fixed of nodeBox.fixed) {
-                    let box: Box = fixed
-                    if (nodeBox.type === "leveled" && level > 0) {
-                        box = [box[0], box[1], box[2], box[3], -0.5 + level / 64, box[5]]
-                    }
-                    boxes.push(rotation ? rotateBox(box, rotation) : box)
-                }
-                break
-            }
-            case "wallmounted": {
-                const wall = this.getWallMounted()
-                if (wall === DWM_YP || wall === DWM_S1) {
-                    if (nodeBox.wallTop) {
-                        boxes.push(wall === DWM_S1 ? rotateBox(nodeBox.wallTop, rotationXZ(90)) : nodeBox.wallTop)
-                    }
-                } else if (wall === DWM_YN || wall === DWM_S2) {
-                    if (nodeBox.wallBottom) {
-                        boxes.push(wall === DWM_S2 ? rotateBox(nodeBox.wallBottom, rotationXZ(-90)) : nodeBox.wallBottom)
-                    }
-                } else if (nodeBox.wallSide) {
-                    // the side box is defined for a wall at x-
-                    const angle = wall === DWM_XP ? 180 : wall === DWM_ZN ? 90 : wall === DWM_ZP ? -90 : 0
-                    boxes.push(angle ? rotateBox(nodeBox.wallSide, rotationXZ(angle)) : nodeBox.wallSide)
-                }
-                break
-            }
-            case "connected":
-                boxes.push(...nodeBox.fixed)
-                for (let dir = 0; dir < 6; dir++) {
-                    boxes.push(...(connections & (1 << dir) ? nodeBox.connect[dir]! : nodeBox.disconnected[dir]!))
-                }
-                if (connections === 0) {
-                    boxes.push(...nodeBox.disconnectedAll)
-                }
-                if (connections < 4) {
-                    boxes.push(...nodeBox.disconnectedSides)
-                }
-                break
-            default:
-                boxes.push(UNIT_BOX)
-        }
-        return boxes
     }
 
     private drawNodebox(): void {
@@ -1256,7 +1171,7 @@ export class MapblockMesher {
         }
 
         this.selectFaceTiles()
-        for (const box of this.collectNodeBoxes(connections)) {
+        for (const box of resolveNodeBoxes(info.nodeBox!, info, param2, connections)) {
             const mask = nodeBoxMask(box, solidNeighbors, info.alpha === "opaque" ? sametypeNeighbors : 0)
             this.drawBox(box, this.faceTiles, this.faceRotations, boxTextureCoords(box, this.txc), mask)
         }
@@ -1332,35 +1247,6 @@ export class MapblockMesher {
             }
         }
     }
-}
-
-/** rotates a box and restores the min/max order */
-function rotateBox(box: Box, m: Mat3): Box {
-    const v = [box[0], box[1], box[2], box[3], box[4], box[5]]
-    applyMat3(m, v, 0)
-    applyMat3(m, v, 3)
-    return repairBox(v)
-}
-
-/** does `from` list `to` (by name or group) in its connects_to */
-function connectsTo(from: NodeInfo, to: NodeInfo): boolean {
-    const targets = from.def.connects_to
-    if (!Array.isArray(targets)) {
-        return false
-    }
-    for (const target of targets) {
-        if (target === to.name) {
-            return true
-        }
-        if (target.startsWith("group:")) {
-            // multiple groups can be combined: "group:a,b"
-            const groups = target.slice(6).split(",")
-            if (groups.every(group => (to.def.groups?.[group] ?? 0) !== 0)) {
-                return true
-            }
-        }
-    }
-    return false
 }
 
 /** faces of a nodebox that can be skipped, see getNodeBoxMask */
